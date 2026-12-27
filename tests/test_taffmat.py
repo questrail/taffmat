@@ -6,6 +6,7 @@ import filecmp
 import os
 import tempfile
 import unittest
+from pathlib import Path
 
 # Other imports
 import numpy as np
@@ -472,6 +473,33 @@ class TestWritingTAFFmatFileSlice(unittest.TestCase):
             slice_header_data["dataset"],
             os.path.basename(self.slice_output_base_filename).upper(),
         )
+
+
+class TestRecorderVersion(unittest.TestCase):
+    """Vary only the version line in a copy of the LX-10 header."""
+
+    def _read_with_version(self, version_line):
+        source = Path(__file__).parent / "test_taffmat_files" / "UTEST001.HDR"
+        header = source.read_text(encoding="ascii")
+        original = next(
+            line for line in header.splitlines() if line.startswith("LX10_VERSION ")
+        )
+        output = Path(_output_directory(self)) / "test.HDR"
+        output.write_text(header.replace(original, version_line), encoding="ascii")
+        return taffmat._read_taffmat_hdr(output)
+
+    def test_recognized_version_keywords(self):
+        version = "V01.23  ,V04.56"
+        for model in ("LX10", "LX20", "LX110", "LX120"):
+            with self.subTest(model=model):
+                header = self._read_with_version(f"{model}_VERSION {version}")
+                self.assertEqual(header["recorder_model"], model)
+                self.assertEqual(header["recorder_version"], version)
+
+    def test_unrecognized_version_keyword(self):
+        header = self._read_with_version("OTHER_VERSION V01.23")
+        self.assertEqual(header["recorder_model"], "Unrecognized data recorder model")
+        self.assertEqual(header["recorder_version"], "Unknown data recorder version")
 
 
 class TestVoiceMemoRecording(unittest.TestCase):
